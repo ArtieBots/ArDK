@@ -1,0 +1,185 @@
+version: 2.1
+
+# ArDK builds the base image, the platform services and the telemetry collectors, and
+# runs the library and service test suites.
+#
+# ArDK is the leaf of the dependency graph - nothing it builds comes from another
+# component - so this pipeline is self-contained apart from ArtieCLI, whose image the
+# service test suites drive the services with. That image is pulled from the registry,
+# never rebuilt here: --component ardk scopes what gets built, while ArtieCLI's task
+# definitions stay loaded so the dependency still resolves.
+
+executors:
+  ubuntu-executor:
+    machine:
+      image: ubuntu-2404:2026.05.1
+    resource_class: large
+  small-ubuntu-executor:
+    machine:
+      image: ubuntu-2404:2026.05.1
+    resource_class: medium
+  arm-executor:
+    machine:
+      image: ubuntu-2404:2026.05.1
+    resource_class: arm.medium
+
+commands:
+  setup:
+    description: "Install Artie Tool, fetch the components this one depends on, and log in to Docker Hub."
+    steps:
+      - run:
+          name: Set up Docker Environment Variables
+          command: |
+            echo "export DOCKER_REPO=${DOCKER_REPO:-maxfieldstrange}" >> $BASH_ENV
+      - run:
+          name: Install Dependencies
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y python3 python3-pip
+      - run:
+          name: Install Artie Tool
+          # Artie Tool lives in its own repository and is not on a package index yet, so
+          # install it from source. Its requirements.txt pulls the ArDK libraries it
+          # needs from git, which is why this works without a checkout of ArDK beside it.
+          command: |
+            git clone --depth 1 --branch main https://github.com/ArtieBots/ArtieTool.git ~/artietool-src
+            cd ~/artietool-src && pip install -r requirements.txt
+      - run:
+          name: Fetch Dependent Components
+          # ArtieCLI's task definitions have to be loadable for the service test suites'
+          # dependency on the artie-cli image to resolve. The image itself is pulled.
+          command: |
+            git clone --depth 1 --branch main https://github.com/ArtieBots/ArtieCLI.git ~/artiecli
+      - run:
+          name: Docker Login
+          command: |
+            echo "$DOCKERHUB_PAT" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+
+  artie_tool_args:
+    description: "Shared Artie Tool arguments, exported for every job to use."
+    steps:
+      - run:
+          name: Export Artie Tool Arguments
+          # No --docker-tag: each image is tagged with the version of the component it is
+          # built from, which is what lets a downstream pipeline find this one's images.
+          command: |
+            echo 'export ATOOL_ARGS="--enable-error-tracing --docker-repo $DOCKER_REPO --fail-fast --repo ardk=$(pwd) --repo artiecli=$HOME/artiecli --component ardk"' >> $BASH_ENV
+
+jobs:
+  # Each architecture builds natively on its own executor - no QEMU emulation.
+  build-amd64:
+    executor: ubuntu-executor
+    steps:
+      - checkout
+      - setup
+      - artie_tool_args
+      - run:
+          name: Build ArDK (amd64)
+          command: |
+            docker buildx create --use
+            artie-tool build all $ATOOL_ARGS --force-build --platforms linux/amd64
+
+  build-arm64:
+    executor: arm-executor
+    steps:
+      - checkout
+      - setup
+      - artie_tool_args
+      - run:
+          name: Build ArDK (arm64)
+          command: |
+            docker buildx create --use
+            artie-tool build all $ATOOL_ARGS --force-build --platforms linux/arm64
+
+  # Multi-arch manifests are assembled registry-side from the per-arch images the two
+  # build jobs already pushed. --manifests-only skips every image build, so nothing is
+  # rebuilt and no per-arch images are pulled onto this machine.
+  assemble-manifests:
+    executor: small-ubuntu-executor
+    steps:
+      - checkout
+      - setup
+      - artie_tool_args
+      - run:
+          name: Assemble Multi-Arch Manifests
+          command: |
+            artie-tool build all $ATOOL_ARGS --manifests-only
+
+  test-unit:
+    executor: arm-executor
+    steps:
+      - checkout
+      - setup
+      - artie_tool_args
+      - run:
+          name: Run Unit Tests
+          command: |
+            artie-tool test all-unit $ATOOL_ARGS --docker-logs --nprocs 1 --output testlog-unit.txt --test-timeout-s 120 --junit-xml junit-results/unit.xml
+          no_output_timeout: 10m
+      - store_test_results:
+          path: junit-results
+      - store_artifacts:
+          path: testlog-unit.txt
+
+  test-sanity:
+    executor: arm-executor
+    steps:
+      - checkout
+      - setup
+      - artie_tool_args
+      - run:
+          name: Run Sanity Tests
+          command: |
+            artie-tool test all-sanity $ATOOL_ARGS --docker-logs --nprocs 1 --output testlog-sanity.txt --test-timeout-s 120 --junit-xml junit-results/sanity.xml
+          no_output_timeout: 10m
+      - store_test_results:
+          path: junit-results
+      - store_artifacts:
+          path: testlog-sanity.txt
+
+  test-integration:
+    executor: arm-executor
+    steps:
+      - checkout
+      - setup
+      - artie_tool_args
+      - run:
+          name: Run Integration Tests
+          command: |
+            artie-tool test all-integration $ATOOL_ARGS --docker-logs --nprocs 1 --output testlog-integration.txt --test-timeout-s 300 --junit-xml junit-results/integration.xml
+          no_output_timeout: 15m
+      - store_test_results:
+          path: junit-results
+      - store_artifacts:
+          path: testlog-integration.txt
+
+workflows:
+  ardk-build-and-test:
+    jobs:
+      - build-amd64:
+          context:
+            - docker-hub
+      - build-arm64:
+          context:
+            - docker-hub
+      - assemble-manifests:
+          context:
+            - docker-hub
+          requires:
+            - build-amd64
+            - build-arm64
+      - test-unit:
+          context:
+            - docker-hub
+          requires:
+            - assemble-manifests
+      - test-sanity:
+          context:
+            - docker-hub
+          requires:
+            - assemble-manifests
+      - test-integration:
+          context:
+            - docker-hub
+          requires:
+            - assemble-manifests
