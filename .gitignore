@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+# Anchored to the repository root on purpose: an unanchored 'build/' also matches
+# artietool/build/ and firmware/*/build/, which hold source, not build output.
+/build/
+/dist/
+.eggs/
+.venv/
+venv/
+env/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+junit-results/
+test-results/
+testlog-*.txt
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker build context staging, populated by Artie Tool's dependency-files
+tmp/
+
+# artie-can: CMake build tree and the standalone cffi build
+libraries/artie-can/build/
+libraries/artie-can/build-python/
+libraries/*/build/
+
+# Helm chart dependencies, resolved by `helm dependency update`
+deploy/*/charts/
+deploy/*/Chart.lock
