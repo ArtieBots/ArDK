@@ -4,38 +4,42 @@
 
 Artie is deployed as two independent Helm releases, installed alongside each other:
 
-- **`artie-base`** — the platform services every Artie needs, shipped with ArDK.
-- **a robot chart** such as **`artie00`** — the workloads specific to one robot's
+- **`artie-base`** - the platform services every Artie needs, shipped with ArDK.
+- **a robot chart** such as **`artie00`** - the workloads specific to one robot's
   hardware, shipped with that robot.
 
-They are deliberately *not* a chart and subchart. Each is owned by a different component
-and, once the repositories are split, lives in a different repository; making one depend
-on the other would mean a cross-repository chart reference and would stop either being
-independently ownable. Artie Tool installs both and keeps the values they share
-consistent.
+They are deliberately *not* a chart and subchart. Each one owns orthogonal items, and
+this way keeps one from depending on the other, thereby allowing them to version
+independently in separate repositories.
 
 ## Structure
 
 Each component ships the chart that deploys it, in its own `deploy/` directory:
 
 ```
-framework/ardk/deploy/
+ArDK/deploy/
+├── HELM_ARCHITECTURE.md            # This document
 └── artie-base/                     # Platform services - ArDK owns this
     ├── Chart.yaml
     ├── values.yaml
-    ├── templates/
-    │   ├── artie-api-server.yaml
-    │   ├── artie-rpc-broker.yaml
-    │   ├── broker-pvc.yaml
-    │   ├── default-network-policy.yaml
-    │   ├── driver-priority-class.yaml
-    │   └── telemetry-*.yaml
-    └── README.md
+    ├── .helmignore
+    ├── README.md
+    └── templates/
+        ├── artie-api-server.yaml
+        ├── artie-rpc-broker.yaml
+        ├── broker-pvc.yaml                    # RPC broker cache volume
+        ├── default-network-policy.yaml
+        ├── driver-priority-class.yaml         # cluster-scoped PriorityClass
+        ├── telemetry-priority-class.yaml      # cluster-scoped PriorityClass
+        ├── telemetry-log-collector.yaml       # Fluent Bit
+        └── telemetry-metrics-collector.yaml   # Prometheus
 
-artie00/deploy/
+Artie00/deploy/
 └── artie00/                        # One robot's hardware - Artie00 owns this
     ├── Chart.yaml
     ├── values.yaml
+    ├── .helmignore
+    ├── README.md
     └── templates/
         ├── driver-eyebrows.yaml
         ├── driver-mouth.yaml
@@ -62,7 +66,7 @@ instead of each trying to create its own and colliding.
 ### artie00
 
 One specific robot. It holds the DaemonSets and Services for that robot's hardware
-drivers — today the mouth and the eyebrows.
+drivers.
 
 ## The shared contract
 
@@ -73,12 +77,12 @@ The settings they must agree on are duplicated in both `values.yaml` files, unde
 `namespace`, `labels`, `constantKeys`, `ports`, `baseEnvironment`, `controllerNodeName`,
 `driverPriorityClass`, and the shared identity values `artieId`, `imageTag`, `repository`.
 
-These are the wire contract between a robot's drivers and the platform services they talk
+These are the contract between a robot's drivers and the platform services they talk
 to, and they are also mirrored in `artie_tooling/kubespec.py` and
 `artie_util/constants.py`. **If you change one, change all of them.**
 
-Artie Tool keeps the three values a deployment actually varies — `artieId`, `imageTag`
-and `repository` — consistent across both releases by passing them with `--set` at
+Artie Tool keeps the three values a deployment actually varies - `artieId`, `imageTag`
+and `repository` - consistent across both releases by passing them with `--set` at
 install time, so those three do not have to be edited in the files.
 
 ## Deploying

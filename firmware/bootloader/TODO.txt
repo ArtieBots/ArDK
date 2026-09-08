@@ -1,0 +1,2 @@
+Need a bootloader that can be used to load firmware to Picos (or whatever MCU we will typically be using)
+over Artie CAN BWACP.

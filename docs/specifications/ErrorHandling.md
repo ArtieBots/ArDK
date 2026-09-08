@@ -1,6 +1,6 @@
 # Error Handling Specification
 
-This document describes how errors are handled at each layer in the Artie
+This document describes how errors are handled at each layer in a typical Artie
 system.
 
 ## Firmware Error Handling
@@ -41,7 +41,7 @@ in release mode.
 Single board computers (SBCs) running Yocto should come equipped with
 Prometheus hardware scrapers to alert Artie Workbench when something
 has gone wrong with them. This is handled by the telemetry stack
-and is therfore documented [in the telemetry SDD](../../framework/ardk/services/telemetry/README.md).
+and is therfore documented [in the telemetry SDD](../../services/telemetry/README.md).
 
 ## Service Error Handling
 
@@ -61,7 +61,8 @@ error handling principles:
 ## CAN Bus Error Specification
 
 TODO: Logging errors to CAN bus (what does the error look like and who
-is listening for them?)
+is listening for them?) - this should almost certainly be a PSACP (Pub/Sub
+Artie CAN Protocol), but does it exist at high priority or low priority?
 
 ## Top-level Error Handling
 
@@ -69,7 +70,7 @@ Throughout the Artie stack, errors are handled as appropriately as possible,
 then information about them is gathered and migrated upwards, eventually
 finding its way to the Artie telemetry services. The telemetry services
 log the errors and store them for retention in the same way that they log
-and store any other telemetry. See [the telemetry SDD for details](../../framework/ardk/services/telemetry/README.md).
+and store any other telemetry. See [the telemetry SDD for details](../../services/telemetry/README.md).
 
 The errors can be viewed by means of Artie Workbench, which should make it
 abundantly clear when exceptional behavior is taking place in the system.
