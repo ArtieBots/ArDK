@@ -2,7 +2,7 @@
 
 The Artie CAN Library is a C/C++ and Python library for sending and receiving Artie CAN protocol frames.
 For gritty details on the various forms of the Artie CAN protocol,
-see [the Artie CAN protocol document](../../../../docs/specifications/CANProtocol.md). That document
+see [the Artie CAN protocol document](../../docs/specifications/CANProtocol.md). That document
 describes the protocol in detail. This document on the other hand, describes the software library
 that implements the protocol.
 
@@ -37,7 +37,7 @@ The C API is documented with [Doxygen](https://www.doxygen.nl/) comments on the 
 Running `build_and_test_c.ps1` (which drives the same CMake build described below) regenerates the
 HTML docs at `build/docs/html/index.html` any time Doxygen is installed and on `PATH`; if Doxygen
 isn't found, doc generation is silently skipped and the rest of the build proceeds as normal. This
-is currently a manual, local step only - it is not yet wired into the wider Docker-based build system.
+is currently a manual, local step only - it is not yet wired into the wider Docker-based build system, and it isn't built into CI for deployment to any website or anything.
 
 The gist of it is that you configure a context struct with the various options for the various
 versions of the protocol you are interested in - for example, if you want to make use of the RTACP

@@ -1,7 +1,5 @@
 # Artie API Server Design Document
 
-TODO: This document will describe the design and architecture of the Artie API Server.
-
 ## Requirements
 
 Artie API Server's purpose is to provide a single point of interface to the Artie cluster.
@@ -55,11 +53,11 @@ Any time a new interface is created, a new blueprint should be created and added
 
 ### MCU IDs
 
-MCU IDs must match the names found in the Artie HW file (e.g., [Artie00](../../../../artie00/artie00.yml)).
+MCU IDs must match the names found in the Artie HW file (e.g., [Artie00](https://github.com/ArtieBots/Artie00/blob/main/artie00.yml)).
 
 ### SBC IDs
 
-SBC IDs must match the names found in the Artie HW file (e.g., [Artie00](../../../../artie00/artie00.yml)).
+SBC IDs must match the names found in the Artie HW file (e.g., [Artie00](https://github.com/ArtieBots/Artie00/blob/main/artie00.yml)).
 
 ### Statuses
 
