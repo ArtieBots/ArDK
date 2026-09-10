@@ -139,10 +139,12 @@ void rx_callback_node2(const artie_can_frame_t *frame)
 
 ### BWACP (Block Write Artie CAN Protocol)
 
-BWACP moves a larger block of data (up to `ARTIE_CAN_BWACP_MAX_PAYLOAD_SIZE`, 64 KB) to a single
-node or to every node matching a class bitmask, writing it directly into a caller-supplied receive
-buffer at a given offset - there's no callback per chunk, just a buffer that fills in as the
-transfer progresses (see `tests/test_bwacp.c`):
+BWACP moves a larger block of data to a single node or to every node matching a class bitmask,
+writing it directly into a caller-supplied receive buffer at a given offset - there's no callback
+per chunk, just a buffer that fills in as the transfer progresses (see `tests/test_bwacp.c`).
+The protocol sets no maximum transfer size; how much a node can receive is simply how big a buffer
+it supplies, and `ARTIE_CAN_BWACP_DEFAULT_BUFFER_SIZE` (64 KB) is only a suggested default. A
+receiver whose buffer is too small to hold the transfer drops out of it and is left behind:
 
 ```c
 #include "artie_can.h"
@@ -181,7 +183,14 @@ To send to one specific node instead of a whole class, pass that node's address 
 
 PSACP is fire-and-forget publish/subscribe: nodes subscribe to topics, and a publish is delivered
 to every subscriber of that topic (topic `0x00` is broadcast to all subscribers). There's no ACK
-and no retry - if you need guaranteed delivery, use RTACP or BWACP instead (see `tests/test_psacp.c`):
+and no retry - if you need guaranteed delivery, use RTACP or BWACP instead (see `tests/test_psacp.c`).
+
+A message can be up to `ARTIE_CAN_PSACP_MAX_MESSAGE_SIZE` (527) bytes. Anything over one frame's
+worth is fragmented across frames by `artie_can_psacp_publish_message()` and reassembled by the
+receiver. Still no ACK: a receiver that misses a fragment discards the whole message rather than
+delivering part of one, so what arrives is always exactly what was published. Multi-frame messages
+must go out at normal priority - high-priority PSACP arbitrates above BWACP, so a long burst there
+would stall firmware updates, and `high_priority` is rejected for payloads over 8 bytes.
 
 ```c
 #include "artie_can.h"
@@ -219,6 +228,40 @@ void rx_callback_node2(const artie_can_frame_t *frame)
 // Later, if node2 no longer cares about this topic:
 artie_can_psacp_unsubscribe(&node2_context, TOPIC_TEMPERATURE);
 ```
+
+For a message of any size, use `artie_can_psacp_publish_message()` instead of building a frame by
+hand. It queues the message and emits its frames across subsequent `artie_can_tick()` calls, so
+drive the loop until it reports it is no longer busy:
+
+```c
+uint8_t reading[64];
+artie_can_psacp_publish_message(&node1, TOPIC_TEMPERATURE, reading, sizeof(reading),
+                                ARTIE_CAN_FRAME_PRIORITY_PSACP_MEDIUM_LOW, false);
+while (artie_can_psacp_is_busy(&node1))
+{
+    artie_can_tick(&node1);
+    artie_can_tick(&node2);
+}
+```
+
+Receiving a multi-frame message works differently from receiving a single-frame one, and
+deliberately so. A message that fits in one frame *is* a frame, so it reaches your `rx_callback`
+the moment it arrives, on the same low-latency path it always had. A longer one is not a frame and
+does not exist until the library has stitched it back together, so it is collected from the context
+instead:
+
+```c
+artie_can_psacp_message_t message;
+while (artie_can_psacp_get_message(&node2_context, &message) == ARTIE_CAN_ERR_NONE)
+{
+    // message.data[0 .. message.nbytes) is the whole payload, from message.source_address.
+}
+```
+
+So a node that wants every published message reads both. `artie_can_psacp_dropped_count()` reports
+how many inbound messages were discarded rather than delivered incomplete - a count that climbs
+steadily means this node is not draining the bus fast enough, which no amount of publisher-side
+retry would fix.
 
 ### RPCACP (Remote Procedure Call Artie CAN Protocol)
 
@@ -287,37 +330,197 @@ artie_can_whoami_response_t whoami;
 artie_can_rpcacp_get_whoami_result(&node1, &whoami); // whoami.node_name == "node2", etc.
 ```
 
+## Python API
+
+The `artie_can` Python package wraps the C library. It is built with
+[CFFI](https://cffi.readthedocs.io/) in API mode, which means the declarations in `build_ffi.py`
+are compiled against the real headers - struct sizes, field offsets and enum values all come from
+the C compiler, so the bindings cannot silently drift out of step with the library the way a
+hand-written `ctypes` mirror would. The C sources are compiled straight into the extension module,
+so an installed `artie_can` is self-contained: no shared library to locate at import time, and no
+CMake needed to install.
+
+```bash
+pip install -e .            # needs a C compiler; everything else is in pyproject.toml
+python build_ffi.py         # optional: compile the bindings alone, into build-python/
+```
+
+### The Node
+
+Everything goes through `Node`, which owns a transport, the protocols you enable, and the threads
+that keep them running. The C library requires that `artie_can_tick()` be called constantly and
+that every other entry point be called from that same thread; the node does both for you on a
+worker thread, so the methods below are ordinary blocking calls. Received frames are parsed on a
+second thread and handed to a callback or a queue, so nothing of yours runs in the library's
+interrupt-context receive callback.
+
+```python
+from artie_can import backends, enums, node
+
+bus = dict(group="239.0.0.1", port=5000)
+with node.Node(backends.UdpMulticastBackend(**bus), address=0x01) as sender, \
+     node.Node(backends.UdpMulticastBackend(**bus), address=0x02) as receiver:
+    sender.rtacp_send(0x02, b"\xde\xad\xbe\xef", priority=enums.Priority.MEDIUM)
+    print(receiver.receive_rtacp(timeout=1.0).data.hex())
+```
+
+A node takes part only in the protocols you ask for, and the methods for the others raise
+`InvalidArgument`:
+
+```python
+my_node = node.Node(
+    backends.UdpMulticastBackend(**bus),
+    address=0x02,
+    protocols=enums.Protocol.RTACP | enums.Protocol.PSACP | enums.Protocol.BWACP | enums.Protocol.RPCACP,
+    node_class=enums.NodeClass.SENSOR,
+    name="left-eyebrow",          # reported by WHOAMI
+    firmware_version="1.0.0",
+)
+```
+
+Pass `on_rtacp=`, `on_psacp=`, `on_block_write=` or `on_frame=` to have messages delivered to a
+callback instead of queued for `receive_rtacp()` / `receive_psacp()` / `receive_block()` /
+`receive_frame()`. Callbacks run on the node's dispatcher thread, one at a time, in arrival order,
+and must not call back into the same node.
+
+BWACP is the odd one out among those. A block write spans many frames and the protocol has no
+completion callback - the data simply appears in the receiver's `block_buffer` - so the node
+watches the state machine for a finished transfer and reports it as a `BlockWrite`, carrying a copy
+of the payload taken before a later transfer can overwrite it.
+
+### Each protocol
+
+```python
+# RTACP - small real-time messages. Unicast waits for the ACK; broadcast does not.
+my_node.rtacp_send(0x02, b"\x01\x02")
+my_node.rtacp_send(enums.BROADCAST_ADDRESS, b"\x01\x02")
+message = my_node.receive_rtacp(timeout=1.0)
+
+# PSACP - fire-and-forget pub/sub. A payload over 8 bytes is fragmented across frames and
+# reassembled by the receiver; nothing about the API changes, and what arrives is either the whole
+# message or nothing. Up to MAX_PSACP_MESSAGE_SIZE (527) bytes, normal priority only.
+my_node.subscribe(0x0C)
+my_node.publish(0x0C, b"\xa5", high_priority=False)
+my_node.publish(0x0C, imu_sample)                   # 12 bytes, 2 frames, still one call
+message = my_node.receive_psacp(timeout=1.0)
+print(my_node.psacp_messages_dropped)               # messages dropped rather than delivered short
+
+# BWACP - bulk block writes into the receivers' block buffers.
+my_node.block_write(payload, offset=0x1000, target_class=enums.NodeClass.SENSOR)
+my_node.block_write(payload, offset=0, target_address=0x02)
+block = my_node.receive_block(timeout=30.0)     # blocks until a whole transfer has landed
+received = bytes(my_node.block_buffer[block.offset:block.offset + len(block)])
+
+# RPCACP - remote procedure calls.
+print(my_node.whoami(0x02), my_node.node_status(0x02), my_node.list_procedures(0x02, page=0))
+```
+
+Device-specific procedures are described by an `RpcSignature` that both ends share. Parameter
+types are named with the same strings the C library matches on; the primitives marshal to and from
+Python values automatically, and anything else (`"array<uint8_t, 4>"`, `"struct pose"`) is passed
+through as raw `bytes` of a size you declare.
+
+```python
+from artie_can import rpc
+
+INCREMENT = rpc.RpcSignature(
+    procedure_id=0x10,
+    name="INCREMENT",
+    params=(rpc.RpcParam("uint8_t"),),
+    returns=rpc.RpcParam("uint8_t"),
+    function=lambda value: (value + 1) & 0xFF,   # only the answering node needs this
+)
+
+answering_node.register_procedure(INCREMENT)
+assert calling_node.call(0x02, INCREMENT, 41) == 42
+```
+
+A registered procedure runs on the answering node's worker thread and must not call back into that
+node. Raising from it is reported to the caller as a `RemoteError` carrying EINVAL.
+
+### Errors
+
+Every failure is an `ArtieCanError` subclass - `Timeout`, `Busy`, `NoResponse`, `RemoteError` and
+so on - carrying the library's full `ErrorFlag` mask, since the C API reports failures as a bit
+mask that can have more than one bit set.
+
+Two behaviours are worth knowing about:
+
+* A `Timeout` from `rtacp_send()` means the ACK did not arrive within RTACP's 10 ms budget,
+  **not** that the message was lost. The frame is usually delivered and it is the ACK that came
+  back late, so treat it as "delivery unconfirmed" and only retry if the receiver tolerates
+  duplicates.
+* RPC calls retry themselves, within their timeout, while the far end answers that it is busy.
+  A node stays busy for a short while after the caller already has its result, so back-to-back
+  calls run into this constantly; because that rejection means the procedure definitely did not
+  run, repeating the request is safe. Pass `retry_if_busy=False` to get the `RemoteError`
+  instead. Nothing else is retried - a timeout leaves it unknown whether the remote ran the
+  procedure, so that one is always yours to decide about.
+
+### Backends
+
+`UdpMulticastBackend` simulates a bus over UDP multicast, which is what the tests and local
+development use. `Mcp2515Backend` drives a real bus through an MCP2515, and takes two callables
+from you - one to clock a byte over SPI and return the byte clocked back, one to drive chip
+select - since the library has no way to reach your SPI peripheral itself.
+
 ## Testing
 
-There are two suites, and they test different things.
-
-The **unit tests** (`tests/`) are Unity tests that stand several nodes up inside a single process
-on the UDP multicast backend. Run them locally with `build_and_test_c.ps1`, or in a container via
-`artie-tool test artie-can-unit-tests`. Because every node shares one process, frames never actually
-leave it - what these cover is the protocol state machines.
-
-The **integration tests** (`itest/`) close that gap by putting each node in its own container, so
-frames really do cross a network. `itest/itest_node.c` builds a single binary with two roles: a
-long-lived `peer` that answers whatever it is sent (echoing RTACP frames, acknowledging PSACP
-publishes and completed BWACP blocks, and servicing an ECHO RPC), and a one-shot `driver` that runs
-one scenario, decides pass/fail, and prints `ITEST <scenario>:PASS`. Docker compose hosts two peers
-(addresses `0x02` and `0x03`) and each test step runs a driver as node `0x01`:
+There are four suites: unit and integration, for each of the two APIs. All four are artie-tool
+tasks and all four run out of the same `artie-can-test` image, which carries the built C library,
+its test binaries, the installed Python package and pytest.
 
 ```bash
-artie-tool test can-integration-tests
+artie-tool test artie-can-unit-tests            # C, in one process
+artie-tool test artie-can-python-unit-tests     # Python, in one process
+artie-tool test can-integration-tests           # C, across containers
+artie-tool test can-python-integration-tests    # Python, across containers
 ```
 
-To drive it by hand instead - useful when adding a scenario:
+The **unit tests** stand several nodes up inside a single process on the UDP multicast backend.
+Because every node shares one process, frames never actually leave it - what these cover is the
+protocol state machines, and for Python the bindings on top of them.
+
+* C (`tests/*.c`): Unity tests, run by CTest. Locally: `build_and_test_c.ps1`.
+* Python (`tests/python`): pytest. Locally: `python run_tests.py`, which is also what the task runs
+  inside the container.
+
+The **integration tests** close that gap by putting each node in its own container, so frames
+really do cross a network. `itest/itest_node.c` and `itest/itest_node.py` are the same program in
+the two languages: each has a long-lived `peer` role that answers whatever it is sent (echoing
+RTACP payloads, acknowledging PSACP publishes and completed BWACP blocks, and servicing an ECHO
+RPC), and a one-shot `driver` role that runs one scenario, decides pass/fail, and prints
+`ITEST <scenario>:PASS` (C) or `PYITEST <scenario>:PASS` (Python). Docker compose hosts two peers
+(addresses `0x02` and `0x03`) and each test step runs a driver as node `0x01`.
+
+The two integration suites use separate Docker networks *and* separate multicast groups - the C
+node's bus is `239.0.0.10:7100`, the Python node's is `239.0.0.11:7101` - so they cannot hear each
+other even when they run at the same time on one host.
+
+The unit tests go further and pick their multicast group **per test process**, hashing the
+hostname, PID and a high-resolution clock into a `239.x.y.z` address (`test_multicast_group()` in
+`tests/util.c`, and the same scheme in `tests/python/conftest.py`). Each suite prints the bus it
+chose as its first line of output. This is not belt-and-braces: multicast ignores process and
+container boundaries, so a fixed group makes two concurrent runs one shared bus, and because every
+suite uses the same node addresses, each run then sees the other's frames as its own. That shows up
+as NACK storms and aborted transfers - a red test with nothing wrong with it. The artie-tool task
+runs the suite on Docker's *default bridge* network, which is shared, so two CI jobs on one host,
+or a developer running the suite while a job runs, hit it. Set `ARTIE_CAN_TEST_MCAST_GROUP` to pin
+the group when you want to watch traffic with an external tool.
+
+To drive the Python integration node by hand - useful when adding a scenario:
 
 ```bash
-docker network create can-itest
-docker run -d --name can-itest-node-2 --network can-itest <image> \
-    /artie-can/build/itest/itest_node --role peer --address 0x02
-docker run -d --name can-itest-node-3 --network can-itest <image> \
-    /artie-can/build/itest/itest_node --role peer --address 0x03
-docker run --rm --network can-itest <image> \
-    /artie-can/build/itest/itest_node --role driver --address 0x01 --scenario rtacp-unicast
+docker network create can-python-itest
+docker run -d --name can-python-itest-node-2 --network can-python-itest <image> \
+    python /artie-can/itest/itest_node.py --role peer --address 0x02
+docker run -d --name can-python-itest-node-3 --network can-python-itest <image> \
+    python /artie-can/itest/itest_node.py --role peer --address 0x03
+docker run --rm --network can-python-itest <image> \
+    python /artie-can/itest/itest_node.py --role driver --address 0x01 --scenario rtacp-unicast
 ```
+
+The C node works the same way, with `/artie-can/build/itest/itest_node` and the `can-itest` network.
 
 Two things to know before adding scenarios. Every node needs a **unique address**, because the UDP
 multicast backend filters out its own traffic by comparing each frame's source address to its own -
@@ -325,11 +528,23 @@ two nodes sharing an address silently discard each other's frames. And each scen
 **payload marker**, because the peers outlive every individual test while the task streams their
 logs from container start, so a marker reused across scenarios could match the wrong test's line.
 
-`itest_node` is deliberately not registered with CTest, so `ctest` still runs only the unit tests.
+Neither `itest_node` is registered with CTest, so `ctest` still runs only the C unit tests.
+
+Both unit-test tasks name every test individually, so that each shows up separately in the test
+report. That means `tasks/test-tasks/libraries/artie-can-python-unit-tests.yaml` has to be updated
+whenever a test is added to or removed from `tests/python`; its last step checks the suite's own
+verdict line, which catches a test the task has not been told about failing anyway.
 
 ## Integrating
 
 To integrate the Artie CAN Library into an application, there are several ways to do it depending
 on the programming language and the hardware.
 
-TODO
+From Python, use `artie_can.node.Node` - see [the Python API section](#python-api) above. Every
+Artie container already has the package: the base image installs this directory, and rebuilds
+whenever it changes. `artie-cli can` exposes the same operations from a shell.
+
+From C, build the library with CMake and link against `artie_can` (shared) or `artie_can_static`,
+with `include/`, `include/backend/`, `include/protocol/` and `include/util/` on the include path.
+On an MCU, compile the sources directly into your firmware instead and supply a backend - see
+`artie_can_init_custom()`.

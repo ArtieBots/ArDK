@@ -95,7 +95,7 @@ artie-tool deploy artie      # the robot (artie00)
 Or with Helm directly:
 
 ```bash
-helm install artie-base framework/ardk/deploy/artie-base --namespace artie --create-namespace
+helm install artie-base deploy/artie-base --namespace artie --create-namespace
 helm install artie00    artie00/deploy/artie00          --namespace artie
 ```
 
