@@ -1,22 +1,44 @@
 [build-system]
-requires = ["setuptools"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "artie-util"
-readme = "README.md"
+# Each ArDK library versions independently and publishes as its own distribution. The
+# version lives only here: ArDK's VERSION file is the version of ArDK's *images*, and the
+# base image build copies each library directory on its own, so nothing outside this
+# directory can be read at build time.
 version = "0.0.1"
-requires-python = ">=3.10"
-license = { text = "MIT" }
-dependencies = [
-    "opentelemetry-api==1.17.0",
-    "opentelemetry-sdk==1.17.0",
-    "opentelemetry-exporter-otlp==1.17.0",
-    "opentelemetry-exporter-prometheus==1.12.0rc1",
-    # Imported directly by artie_logging.py. Left unpinned so the exporter above,
-    # which also depends on it, remains the single source of the constraint.
-    "prometheus_client",
-    # Imported directly by util.py (ThreadPoolServer, SSLAuthenticator). Pinned to match
-    # artie-service-client, which is what ends up installed today.
-    "rpyc==6.0.1",
+description = "Logging, metrics and RPC helpers shared by every Artie library and service."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Max Strange" }]
+keywords = ["artie", "robotics", "developmental-robotics"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Scientific/Engineering",
 ]
+dependencies = [
+    "opentelemetry-api>=1.41.1,<2",
+    "opentelemetry-sdk>=1.41.1,<2",
+    # 0.62b0 is the first release since 0.48b0 whose PrometheusMetricReader accepts the
+    # prefix argument artie_logging passes. Every release of this exporter is a beta,
+    # which a pre-release lower bound like this one opts in to.
+    "opentelemetry-exporter-prometheus>=0.62b0",
+    "prometheus_client",
+    "rpyc>=6.0,<7",
+]
+
+[project.urls]
+Homepage = "https://github.com/ArtieBots/Artie"
+Source = "https://github.com/ArtieBots/ArDK/tree/main/libraries/artie-util"
+Issues = "https://github.com/ArtieBots/ArDK/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]

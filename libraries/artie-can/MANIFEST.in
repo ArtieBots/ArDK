@@ -1,0 +1,9 @@
+# The source distribution has to carry everything build_ffi.py compiles: setuptools picks
+# up the .c files on its own because they are listed as extension sources, but not the
+# headers they include, so without this an sdist builds nowhere.
+include build_ffi.py
+recursive-include include *.h
+recursive-include src *.c *.h
+
+# The Python test suite, so that a downstream packager can test what they built.
+recursive-include tests/python *.py

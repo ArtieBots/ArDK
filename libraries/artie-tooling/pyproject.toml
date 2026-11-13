@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "artie-tooling"
+# Each ArDK library versions independently and publishes as its own distribution. The
+# version lives only here: ArDK's VERSION file is the version of ArDK's *images*, and the
+# base image build copies each library directory on its own, so nothing outside this
+# directory can be read at build time.
+version = "0.0.1"
+description = "Code shared by Artie Tool and Artie Workbench: API clients and cluster specs."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Max Strange" }]
+keywords = ["artie", "robotics", "developmental-robotics"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Scientific/Engineering",
+]
+dependencies = [
+    "artie-service-client>=0.0.1",
+    "pyyaml>=6.0",
+    "requests>=2.28.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/ArtieBots/Artie"
+Source = "https://github.com/ArtieBots/ArDK/tree/main/libraries/artie-tooling"
+Issues = "https://github.com/ArtieBots/ArDK/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]

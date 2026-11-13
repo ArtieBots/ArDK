@@ -153,6 +153,49 @@ jobs:
       - store_artifacts:
           path: testlog-integration.txt
 
+  # The Python distributions that go to PyPI. Nothing is uploaded here: this proves every
+  # library still builds into a valid sdist and wheel, and keeps the results as artifacts.
+  # The pure-Python libraries are built once; artie-can is a compiled extension, so its
+  # wheels come from cibuildwheel, natively on each architecture (see python-wheels-arm64).
+  python-packages:
+    executor: small-ubuntu-executor
+    steps:
+      - checkout
+      - run:
+          name: Install Build Tools
+          command: |
+            python3 -m pip install --upgrade build twine cibuildwheel
+      - run:
+          name: Build sdists and Pure-Python Wheels
+          command: |
+            for lib in artie-util artie-service-client artie-tooling artie-i2c artie-gpio; do
+              python3 -m build --outdir dist "libraries/$lib"
+            done
+            python3 -m build --sdist --outdir dist libraries/artie-can
+      - run:
+          name: Build artie-can Wheels (x86_64)
+          command: |
+            python3 -m cibuildwheel --platform linux --output-dir dist libraries/artie-can
+      - run:
+          name: Check Distribution Metadata
+          command: |
+            python3 -m twine check --strict dist/*
+      - store_artifacts:
+          path: dist
+
+  python-wheels-arm64:
+    executor: arm-executor
+    steps:
+      - checkout
+      - run:
+          name: Build artie-can Wheels (aarch64)
+          command: |
+            python3 -m pip install --upgrade cibuildwheel twine
+            python3 -m cibuildwheel --platform linux --output-dir dist libraries/artie-can
+            python3 -m twine check --strict dist/*
+      - store_artifacts:
+          path: dist
+
 workflows:
   ardk-build-and-test:
     jobs:
@@ -183,3 +226,5 @@ workflows:
             - docker-hub
           requires:
             - assemble-manifests
+      - python-packages
+      - python-wheels-arm64

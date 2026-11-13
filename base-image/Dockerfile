@@ -12,13 +12,17 @@ RUN apt-get update && apt-get install -y \
     build-essential
 
 # Pre-installed in their own layer so that a change to any ardk library below does not
-# invalidate them. The ardk libraries now declare both of these themselves; the versions
-# here must match those declarations, or the ardk install step will downgrade them and
-# waste this layer. rpyc was 6.0.2 here while artie-service-client pinned 6.0.1, so every
-# build silently downgraded it.
-RUN --mount=type=cache,target=/root/.cache/pip pip install \
-    rpyc==6.0.1 \
-    kafka-python==3.0.11
+# invalidate them. constraints.txt is the single place these versions are chosen; the
+# libraries themselves only declare ranges, so the ardk install step below is held to the
+# same file and cannot drift from this layer.
+COPY ./constraints.txt /tmp/constraints.txt
+RUN --mount=type=cache,target=/root/.cache/pip pip install -c /tmp/constraints.txt \
+    rpyc \
+    kafka-python \
+    opentelemetry-api \
+    opentelemetry-sdk \
+    opentelemetry-exporter-prometheus \
+    prometheus_client
 
 # Build the ardk libraries. They all go in one layer so that a change to any
 # one of them only invalidates a single (cheap, local-install) layer.
@@ -28,7 +32,7 @@ COPY ./tmp/artie-i2c /tmp/ardk/artie-i2c/
 COPY ./tmp/artie-gpio /tmp/ardk/artie-gpio/
 COPY ./tmp/artie-service-client /tmp/ardk/artie-service-client/
 COPY ./tmp/artie-can /tmp/ardk/artie-can/
-RUN --mount=type=cache,target=/root/.cache/pip pip install \
+RUN --mount=type=cache,target=/root/.cache/pip pip install -c /tmp/constraints.txt \
     /tmp/ardk/artie-util \
     /tmp/ardk/artie-tooling \
     /tmp/ardk/artie-i2c \

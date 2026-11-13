@@ -36,6 +36,7 @@ tmp/
 libraries/artie-can/build/
 libraries/artie-can/build-python/
 libraries/*/build/
+libraries/*/dist/
 
 # Helm chart dependencies, resolved by `helm dependency update`
 deploy/*/charts/
