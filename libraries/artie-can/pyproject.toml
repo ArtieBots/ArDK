@@ -1,20 +1,41 @@
 [build-system]
-requires = ["setuptools>=64", "cffi>=1.15"]
+requires = ["setuptools>=77", "cffi>=1.15"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "artie-can"
-readme = "README.md"
+# Each ArDK library versions independently; see artie-util's pyproject.toml.
 version = "0.1.0"
+description = "The Artie CAN protocols (RTACP, BWACP, RPCACP, PSACP) over CAN bus or UDP multicast."
+readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
-description = "Artie CAN library for communication over CAN bus"
+license-files = ["LICENSE"]
+authors = [{ name = "Max Strange" }]
+keywords = ["artie", "robotics", "can", "can-bus", "mcp2515"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "Programming Language :: C",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Topic :: Scientific/Engineering",
+    "Topic :: System :: Hardware",
+]
 dependencies = [
     "cffi>=1.15",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0", "pytest-cov>=4.0"]
+
+[project.urls]
+Homepage = "https://github.com/ArtieBots/Artie"
+Source = "https://github.com/ArtieBots/ArDK/tree/main/libraries/artie-can"
+Issues = "https://github.com/ArtieBots/ArDK/issues"
+Protocol = "https://github.com/ArtieBots/ArDK/blob/main/docs/specifications/CANProtocol.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -26,3 +47,16 @@ testpaths = ["tests/python"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
+
+[tool.cibuildwheel]
+# Pre-built wheels, so that `pip install artie-can` does not need a C compiler. Linux is
+# what Artie runs on (x86_64 for development machines and CI, aarch64 for the Pi); CPython
+# only, since the extension is built against the CPython ABI.
+build = "cp310-* cp311-* cp312-* cp313-* cp314-*"
+skip = "*-musllinux_*"
+# The wheel's own smoke test: the extension loads and the Python suite passes against it.
+test-requires = ["pytest>=7.0"]
+test-command = "pytest {project}/tests/python -q"
+
+[tool.cibuildwheel.linux]
+archs = ["native"]

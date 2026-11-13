@@ -1,0 +1,18 @@
+# Exact versions for the base image.
+#
+# The ArDK libraries declare version *ranges*, which is right for something published to a
+# package index: a pin there conflicts with whatever else the user has installed. An image
+# is different - it should come out the same every time it is built - so the base image
+# installs the libraries under these constraints. Bump them here, deliberately, and the
+# image changes with ArDK's VERSION; nothing else needs to.
+#
+# The OpenTelemetry versions were checked against artie_logging's metrics setup, which
+# produces the same metric names as the 1.17.0 / 1.12.0rc1 pair these replace. The
+# exporter now also adds otel_scope_* labels to every series.
+opentelemetry-api==1.45.2
+opentelemetry-sdk==1.45.2
+opentelemetry-exporter-prometheus==0.66b2
+opentelemetry-semantic-conventions==0.66b2
+prometheus_client==0.26.0
+rpyc==6.0.1
+kafka-python==3.0.11

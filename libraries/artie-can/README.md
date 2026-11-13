@@ -2,7 +2,7 @@
 
 The Artie CAN Library is a C/C++ and Python library for sending and receiving Artie CAN protocol frames.
 For gritty details on the various forms of the Artie CAN protocol,
-see [the Artie CAN protocol document](../../docs/specifications/CANProtocol.md). That document
+see [the Artie CAN protocol document](https://github.com/ArtieBots/ArDK/blob/main/docs/specifications/CANProtocol.md). That document
 describes the protocol in detail. This document on the other hand, describes the software library
 that implements the protocol.
 
