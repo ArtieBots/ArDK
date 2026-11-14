@@ -92,11 +92,12 @@ artie-tool deploy base       # platform services (artie-base)
 artie-tool deploy artie      # the robot (artie00)
 ```
 
-Or with Helm directly:
+Or with Helm directly, from your Artie workspace directory (`~/artie-workspace` by default),
+where each component is a clone named after it:
 
 ```bash
-helm install artie-base deploy/artie-base --namespace artie --create-namespace
-helm install artie00    artie00/deploy/artie00          --namespace artie
+helm install artie-base ardk/deploy/artie-base    --namespace artie --create-namespace
+helm install artie00    artie00/deploy/artie00    --namespace artie
 ```
 
 Note that installing the robot chart alone gives you drivers with no platform to talk to.
@@ -104,7 +105,7 @@ Install `artie-base` first.
 
 ## Adding a new robot
 
-1. Copy the chart:
+1. Copy the chart into the new robot's repository (paths relative to the workspace directory):
    ```bash
    cp -r artie00/deploy/artie00 artie01/deploy/artie01
    ```
