@@ -8,8 +8,8 @@ for CAN communication to be particularly useful.
 To this end, we have four different protocols all running over the same CAN bus. In
 order of priority on the CAN bus, these protocols are:
 
-* [Real Time Artie CAN Protocol](#real-time-artie-can-protocol) - for strict real time message delivery
-* [Remote Procedure Call Artie CAN Protocol](#remote-procedure-call-artie-can-protocol) - for RPCs (synchronous and asynchronous)
+* [Real Time Artie CAN Protocol](#real-time-artie-can-protocol-rtacp) - for strict real time message delivery
+* [Remote Procedure Call Artie CAN Protocol](#remote-procedure-call-artie-can-protocol-rpcacp) - for RPCs (synchronous and asynchronous)
 * [Pub/Sub Artie CAN Protocol](#pubsub-artie-can-protocol-psacp) - for pub/sub
 * [Block Write Artie CAN Protocol](#block-write-artie-can-protocol-bwacp) - for large data transfers, such as FW updates
 
