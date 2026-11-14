@@ -14,4 +14,4 @@ version: 0.1.0
 # It is recommended to use it with quotes.
 appVersion: "3d23200b"
 
-icon: https://github.com/MaxStrange/artie-controller-node/blob/dev/assets/splash.png
+icon: https://raw.githubusercontent.com/ArtieBots/artie-controller-node/main/assets/splash.png
