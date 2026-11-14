@@ -22,6 +22,12 @@ executors:
     machine:
       image: ubuntu-2404:2026.05.1
     resource_class: arm.medium
+  # For the PyPI release jobs, which only move files around and run twine. The CircleCI
+  # images carry the `circleci` agent that twine asks for the OIDC token.
+  python-executor:
+    docker:
+      - image: cimg/python:3.12
+    resource_class: small
 
 commands:
   setup:
@@ -182,6 +188,10 @@ jobs:
             python3 -m twine check --strict dist/*
       - store_artifacts:
           path: dist
+      - persist_to_workspace:
+          root: .
+          paths:
+            - dist
 
   python-wheels-arm64:
     executor: arm-executor
@@ -195,6 +205,121 @@ jobs:
             python3 -m twine check --strict dist/*
       - store_artifacts:
           path: dist
+      - persist_to_workspace:
+          root: .
+          paths:
+            - dist
+
+  # ---- Publishing to PyPI -------------------------------------------------------------
+  #
+  # A release tag names one library and its version, for example artie-can-v0.1.0, and
+  # publishes only that library. The steps are: build every distribution (the two jobs
+  # above), pick out the tagged library's files, upload them to TestPyPI, install them
+  # back from TestPyPI, wait for a person to approve, then upload the same files to PyPI.
+  #
+  # There are no API tokens anywhere. Each library has a trusted publisher on PyPI and
+  # TestPyPI naming this project, and twine trades CircleCI's OIDC token for a short-lived
+  # upload token. The two upload jobs run in the pypi-publish context and nothing else
+  # does; with that context set on the trusted publishers, no other job can upload. See
+  # docs/contributing/publishing-to-pypi.md.
+
+  select-release:
+    executor: python-executor
+    steps:
+      - attach_workspace:
+          at: .
+      - run:
+          name: Pick Out the Tagged Library
+          # Fails unless the tag's version is exactly the one in that library's
+          # pyproject.toml - a mismatch builds no file of that version, so nothing matches.
+          command: |
+            tag="${CIRCLE_TAG:?release jobs only run for a tag}"
+            pkg="${tag%-v*}"
+            ver="${tag##*-v}"
+            dist_name="${pkg//-/_}"
+            echo "Releasing $pkg $ver"
+            mkdir -p release
+            shopt -s nullglob
+            sdists=(dist/"$dist_name-$ver".tar.gz)
+            wheels=(dist/"$dist_name-$ver"-*.whl)
+            if [ ${#sdists[@]} -ne 1 ] || [ ${#wheels[@]} -eq 0 ]; then
+              echo "No sdist and wheel of $pkg $ver were built. Built:"
+              ls dist
+              echo "Does libraries/$pkg/pyproject.toml say version = \"$ver\"?"
+              exit 1
+            fi
+            if [ "$pkg" = "artie-can" ]; then
+              for arch in x86_64 aarch64; do
+                arch_wheels=(dist/"$dist_name-$ver"-*"$arch"*.whl)
+                if [ ${#arch_wheels[@]} -eq 0 ]; then
+                  echo "artie-can has no $arch wheels"
+                  exit 1
+                fi
+              done
+            fi
+            cp "${sdists[@]}" "${wheels[@]}" release/
+            echo "$pkg" > release/PACKAGE
+            echo "$ver" > release/VERSION
+            ls -l release
+      - persist_to_workspace:
+          root: .
+          paths:
+            - release
+      - store_artifacts:
+          path: release
+
+  publish-testpypi:
+    executor: python-executor
+    steps:
+      - attach_workspace:
+          at: .
+      - run:
+          name: Upload to TestPyPI
+          # --skip-existing: this is a rehearsal, and rerunning a release whose PyPI upload
+          # failed must not trip over the files it already put on TestPyPI. The PyPI upload
+          # has no such flag, so a version that already exists there fails loudly.
+          command: |
+            python -m pip install --upgrade "twine>=6.1"
+            python -m twine upload --repository testpypi --verbose --skip-existing release/*.tar.gz release/*.whl
+
+  # Installs the release back from TestPyPI, in a job without the publishing context: a
+  # package from TestPyPI is untrusted code, and this job cannot upload anything.
+  testpypi-install-check:
+    executor: python-executor
+    steps:
+      - attach_workspace:
+          at: .
+      - run:
+          name: Install from TestPyPI
+          # Artie's own packages come from TestPyPI, everything else from PyPI. A fresh
+          # upload can take a minute or two to appear in the index, hence the retries.
+          command: |
+            pkg=$(cat release/PACKAGE)
+            ver=$(cat release/VERSION)
+            python -m venv /tmp/venv
+            for attempt in 1 2 3 4 5 6 7 8 9 10; do
+              if /tmp/venv/bin/pip install --no-cache-dir \
+                   --index-url https://test.pypi.org/simple/ \
+                   --extra-index-url https://pypi.org/simple/ \
+                   "$pkg==$ver"; then
+                break
+              fi
+              echo "Not installable yet (attempt $attempt); waiting"
+              sleep 30
+            done
+            /tmp/venv/bin/pip show "$pkg"
+            /tmp/venv/bin/pip check
+
+  publish-pypi:
+    executor: python-executor
+    steps:
+      - attach_workspace:
+          at: .
+      - run:
+          name: Upload to PyPI
+          command: |
+            python -m pip install --upgrade "twine>=6.1"
+            python -m twine upload --verbose release/*.tar.gz release/*.whl
 
 workflows:
   ardk-build-and-test:
@@ -228,3 +353,42 @@ workflows:
             - assemble-manifests
       - python-packages
       - python-wheels-arm64
+
+  # Runs only for a release tag (and the workflow above never does, since jobs without a
+  # tags filter do not run for tags). Tag: <library>-v<version>, e.g. artie-util-v0.0.2.
+  pypi-release:
+    jobs:
+      - python-packages:
+          filters: &release-tags
+            tags:
+              only: /^artie-(util|service-client|tooling|i2c|gpio|can)-v\d+\.\d+\.\d+.*$/
+            branches:
+              ignore: /.*/
+      - python-wheels-arm64:
+          filters: *release-tags
+      - select-release:
+          filters: *release-tags
+          requires:
+            - python-packages
+            - python-wheels-arm64
+      - publish-testpypi:
+          context:
+            - pypi-publish
+          filters: *release-tags
+          requires:
+            - select-release
+      - testpypi-install-check:
+          filters: *release-tags
+          requires:
+            - publish-testpypi
+      - approve-pypi:
+          type: approval
+          filters: *release-tags
+          requires:
+            - testpypi-install-check
+      - publish-pypi:
+          context:
+            - pypi-publish
+          filters: *release-tags
+          requires:
+            - approve-pypi

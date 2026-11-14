@@ -30,6 +30,11 @@ So if you add a new library, you will likely add it to the
 Artie Base Image and then rebuild your target with Artie Tool,
 which will detect the change and rebuild the dependency chain.
 
+## Publishing
+
+The libraries are published to PyPI from release tags by CI. See
+[Publishing to PyPI](./publishing-to-pypi.md).
+
 ## Interfaces
 
 Please note that all the Artie Services use well-defined interfaces

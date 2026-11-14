@@ -72,6 +72,8 @@ And almost certainly a new addition to Artie CLI along with tests.
   the affected library's own version when its public API changes. A library's version
   lives only in its `pyproject.toml` (it publishes to PyPI on its own); the repo `VERSION`
   is the version of ArDK's images.
+- Libraries reach PyPI only through CI, from a tag `<library>-v<version>`; see
+  `docs/contributing/publishing-to-pypi.md`. Never upload by hand.
 - Libraries declare dependency *ranges*. Exact versions for the base image go in
   `base-image/constraints.txt`.
 - Keep protocol specifications in `docs/specifications/` in sync with the
