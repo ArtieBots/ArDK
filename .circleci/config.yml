@@ -321,38 +321,71 @@ jobs:
             python -m pip install --upgrade "twine>=6.1"
             python -m twine upload --verbose release/*.tar.gz release/*.whl
 
+  # Needs no credentials, so it runs on every branch and pull request.
+  check-chart:
+    docker:
+      - image: cimg/base:current
+    resource_class: small
+    steps:
+      - checkout
+      - run:
+          name: Install Helm
+          command: |
+            curl -fsSL https://get.helm.sh/helm-v3.16.4-linux-amd64.tar.gz | tar -xz -C /tmp
+            sudo mv /tmp/linux-amd64/helm /usr/local/bin/helm
+            helm version
+      - run:
+          name: Lint and Render the Helm Chart
+          command: |
+            helm lint deploy/artie-base
+            helm template ci-check deploy/artie-base --namespace artie --set artieId=ci > /tmp/rendered.yaml
+            grep '^kind:' /tmp/rendered.yaml | sort | uniq -c
+
 workflows:
   ardk-build-and-test:
+    # Only main builds images, pushes them to Docker Hub, and tests what it pushed. Pull
+    # requests - including ones from forks - and other branches run only the checks that need
+    # no credentials, so nothing they contain can reach the registry or the docker-hub
+    # context.
     jobs:
       - build-amd64:
+          filters: &main-only
+            branches:
+              only: main
           context:
             - docker-hub
       - build-arm64:
+          filters: *main-only
           context:
             - docker-hub
       - assemble-manifests:
+          filters: *main-only
           context:
             - docker-hub
           requires:
             - build-amd64
             - build-arm64
       - test-unit:
+          filters: *main-only
           context:
             - docker-hub
           requires:
             - assemble-manifests
       - test-sanity:
+          filters: *main-only
           context:
             - docker-hub
           requires:
             - assemble-manifests
       - test-integration:
+          filters: *main-only
           context:
             - docker-hub
           requires:
             - assemble-manifests
       - python-packages
       - python-wheels-arm64
+      - check-chart
 
   # Runs only for a release tag (and the workflow above never does, since jobs without a
   # tags filter do not run for tags). Tag: <library>-v<version>, e.g. artie-util-v0.0.2.
