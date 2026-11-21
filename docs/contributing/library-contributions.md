@@ -5,6 +5,8 @@
 This document provides guidelines and best practices for contributing
 library code to the Artie Project.
 
+The requirements for the libraries are in [Library Requirements](../requirements/library-requirements.md).
+
 ## Overview of the Libraries
 
 Libraries are software libraries that might be used by more than one Artie
