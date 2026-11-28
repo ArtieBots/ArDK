@@ -346,7 +346,8 @@ message.
 Reserved topic values:
 
 * 0x00: Broadcast to all topics
-* 0x01 - 0x0A: Reserved for future use
+* 0x01: Logging
+* 0x02 - 0x0A: Reserved for future use
 * 0x0B - 0xF4: Currently usable topic space
 * 0xF5 - 0xFF: Reserved for future use
 
