@@ -6,9 +6,9 @@ Terms such as *SBC* are defined in the [glossary](https://github.com/ArtieBots/A
 
 ArDK (Artie Development Kit) is a set of libraries and base software components required for integration with Artie Tool and Artie Workbench.
 
-ArDK's other requirements are kept next to the contribution guides that cover them: the
-firmware bootloader in [Firmware Requirements](https://github.com/ArtieBots/Artie/blob/main/docs/requirements/firmware-requirements.md),
-and the services in its base Helm Chart in [Chart Requirements](https://github.com/ArtieBots/ArtieTool/blob/main/docs/requirements/chart-requirements.md).
+ArDK's other requirements are kept next to the contribution guides that cover them:
+- The firmware bootloader: [Firmware Requirements](https://github.com/ArtieBots/Artie/blob/main/docs/requirements/firmware-requirements.md)
+- The services in the base Helm Chart: [Chart Requirements](https://github.com/ArtieBots/ArtieTool/blob/main/docs/requirements/chart-requirements.md).
 
 ## ArDK CAN Library
 
@@ -17,9 +17,9 @@ ArDK comes with a CAN library equipped with a protocol that allows for virtually
 | ID | Name | Description | Milestone |
 | :---: | :---: | ----- | :---: |
 | CL1 | Programming Language | ArDK CAN must be provided in the C programming language without any use of the standard library. It must also be provided in Python (possibly by means of a foreign function interface) for use by SBC applications. | Aardvark |
-| CL2 | Specification | The ArDK CAN library must adhere to the Artie CAN specification, documented \<at TODO location: currently in repo under CANProtocol.md\>. | Aardvark |
+| CL2 | Specification | The ArDK CAN library must adhere to the Artie CAN specification, documented in its own document: [CANProtocol](https://github.com/ArtieBots/ArDK/blob/main/docs/specifications/CANProtocol.md). | Aardvark |
 | CL3 | Hardware Interface | The ArDK CAN library must communicate with the CAN bus by means of a well-defined hardware interface API, provided by the application that incorporates the library. For example, the Pico 1 might communicate with CAN over SPI, in which case the hardware interface is a SPI driver provided to the ArDK CAN library. | Aardvark |
-| CL4 | Hard Real Time Constraints | The ArDK CAN library must make no significant contributions to the time duration of a CAN transaction. The bulk of the time spent on a transaction must instead be composed of actual CAN traffic. | Aardvark |
+| CL4 | Hard Real Time Constraints | The ArDK CAN library must make no significant contributions to the time duration of a CAN transaction. The bulk of the time spent on a transaction must instead be composed of actual CAN traffic (and whatever application-specific processing is required). | Aardvark |
 
 ## Firmware Libraries
 
@@ -27,10 +27,10 @@ ArDK comes with firmware libraries to make common tasks in the various MCUs off-
 
 | ID | Name | Description | Milestone |
 | :---: | :---: | ----- | :---: |
-| FL1 | MCU Compatibility | All firmware libraries must be compatible with Raspberry Pi Pico 1\. Pico 2 support is reserved for the future. | Aardvark |
-| FL2 | Error Library | ArDK must come equipped with a FW library that can be used by the MCUs to process and propagate errors according to the TODO error-handling document. | Aardvark |
-| FL3 | LED Library | ArDK must come equipped with a FW library that can be used to manipulate the on-board LED. The following LED states must be supported: ON, OFF, HEARTBEAT. | Aardvark |
-| FL4 | Logging Library | ArDK must come equipped with a FW library that can be used to log messages to the CAN bus which conform to TODO logging specification for data capture and retention during experiments. | Aardvark |
+| FL1 | MCU Compatibility | All firmware libraries must be compatible with Raspberry Pi Pico 1. Pico 2 support is reserved for the future. Where possible, libraries should be hardware agnostic, often by dependency injection of memory-mapped hardware peripherals or pins. | Aardvark |
+| FL2 | Error Library | ArDK must come equipped with a FW library that can be used by the MCUs to process and propagate errors according to the [error-handling document](https://github.com/ArtieBots/ArDK/blob/main/docs/specifications/ErrorHandling.md). | Aardvark |
+| FL3 | LED Library | ArDK must come equipped with a FW library that can be used to manipulate an on-board LED. The following LED states must be supported: ON, OFF, HEARTBEAT. | Aardvark |
+| FL4 | Logging Library | ArDK must come equipped with a FW library that can be used to log messages to the CAN bus which conform to [the logging specification](https://github.com/ArtieBots/ArDK/blob/main/docs/specifications/Logging.md) for data capture and retention during experiments. | Aardvark |
 
 ## Software Libraries
 
