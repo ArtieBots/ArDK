@@ -52,3 +52,5 @@ ArDK provides base Docker images for easy integration with Artie Framework.
 | ID | Name | Description | Milestone |
 | :---: | :---: | ----- | :---: |
 | BI1 | SBC Base Image | ArDK must provide a base image for all applications that are meant to run containerized on an SBC. This image must come pre-equipped with *at least* the following software libraries: Artie GPIO (SL1) Logging (SL2) Metrics (SL3) RPC (SL4) Pub/sub (SL5) FW Updates (SL6) Artie CAN (CL1) | Aardvark |
+
+[Back to Library Contributions](../contributing/library-contributions.md) | [All requirements](https://github.com/ArtieBots/Artie/blob/main/docs/requirements/README.md)

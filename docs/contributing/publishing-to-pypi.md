@@ -102,3 +102,5 @@ name: until the first upload, anyone can still register it.
   TestPyPI upload skips files it already has.
 * **Pull requests from forks** never get OIDC tokens, and release workflows run only for
   tags, so neither can publish.
+
+[Back to Library Contributions](./library-contributions.md)

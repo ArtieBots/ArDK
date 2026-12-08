@@ -107,7 +107,7 @@ requires: `exception()` logs at `ERROR`, with a stack trace if asked.
 A log message is one [PSACP](./CANProtocol.md#pubsub-artie-can-protocol-psacp) message:
 
 - **Low priority** pub/sub (ID prefix `110`)
-- **The log topic.** `0x02`, reserved for logs by all nodes (see the PSACP spec, above).
+- **The log topic.** `0x01`, reserved for logs by all nodes (see [the reserved topic values](./CANProtocol.md#pubsub-artie-can-protocol-psacp)).
 - **The user-assigned priority** follows the level, so that more serious messages win arbitration:
 
   | Level | `pp` |
@@ -119,7 +119,7 @@ A log message is one [PSACP](./CANProtocol.md#pubsub-artie-can-protocol-psacp) m
 
 - The sender address in the CAN ID identifies the node.
 
-PSACP has no acknowledgement or retransmission. A log message that is damaged in transit is
+PSACP has no acknowledgment or retransmission. A log message that is damaged in transit is
 dropped whole.
 
 ### Payload

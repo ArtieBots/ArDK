@@ -389,7 +389,7 @@ end_bytes  = remaining - more_count * 8  (1 to 8)
 
 A message of 8 bytes or fewer is sent as a single PUB frame and is not fragmented at all, which is
 also what makes this scheme backwards compatible on the wire: nothing about an existing single-frame
-publish changes. A node that predates multi-frame support does not recognise the new frame types
+publish changes. A node that predates multi-frame support does not recognize the new frame types
 and ignores them, rather than mistaking a fragment for a whole message.
 
 ## Block Write Artie CAN Protocol (BWACP)
